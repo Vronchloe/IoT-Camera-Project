@@ -1,0 +1,5 @@
+input_size: 96
+threshold: 0.5
+mean: 0.0
+std: 255.0
+debug_mode: true
