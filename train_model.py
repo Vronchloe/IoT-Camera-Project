@@ -124,14 +124,14 @@ model.summary()
 # -----------------------
 early_stop = tf.keras.callbacks.EarlyStopping(
     monitor="val_accuracy",
-    patience=3,
+    patience=7,
     restore_best_weights=True,
 )
 
 reduce_lr = tf.keras.callbacks.ReduceLROnPlateau(
     monitor="val_loss",
     factor=0.5,
-    patience=2,
+    patience=5,
     min_lr=1e-5,
 )
 
@@ -144,6 +144,25 @@ history = model.fit(
     epochs=EPOCHS,
     callbacks=[early_stop, reduce_lr],
 )
+
+import matplotlib.pyplot as plt
+
+# Training curves
+plt.figure(figsize=(12, 4))
+plt.subplot(1, 2, 1)
+plt.plot(history.history['accuracy'], label='Train', marker='o')
+plt.plot(history.history['val_accuracy'], label='Validation', marker='o')
+plt.title('Accuracy'); plt.xlabel('Epoch'); plt.ylabel('Accuracy')
+plt.legend(); plt.grid(True, alpha=0.3)
+
+plt.subplot(1, 2, 2)
+plt.plot(history.history['loss'], label='Train', marker='o')
+plt.plot(history.history['val_loss'], label='Validation', marker='o')
+plt.title('Loss'); plt.xlabel('Epoch'); plt.ylabel('Loss')
+plt.legend(); plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.savefig('training_curves.png', dpi=150, bbox_inches='tight')
 
 # -----------------------
 # Confusion matrix on val set

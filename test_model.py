@@ -63,6 +63,22 @@ for path, expected in test_images:
 print("-" * 75)
 print(f"Result: {correct}/{len(test_images)} correct")
 
+import seaborn as sns
+import matplotlib.pyplot as plt
+from sklearn.metrics import confusion_matrix
+
+cm = confusion_matrix(y_true, y_pred)
+plt.figure(figsize=(6, 5))
+sns.heatmap(cm, annot=True, fmt='d', cmap='Blues',
+            xticklabels=['Real', 'AI Generated'],
+            yticklabels=['Real', 'AI Generated'],
+            annot_kws={'size': 14})
+plt.ylabel('Actual', fontsize=12)
+plt.xlabel('Predicted', fontsize=12)
+plt.title('Confusion Matrix — Test Set (20,000 images)', fontsize=13)
+plt.tight_layout()
+plt.savefig('confusion_matrix_heatmap.png', dpi=150, bbox_inches='tight')
+
 if correct == len(test_images):
     print("\nModel looks good. Proceed with demo.")
 elif correct >= len(test_images) * 0.75:
