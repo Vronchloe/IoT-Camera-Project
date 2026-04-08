@@ -1,87 +1,67 @@
-import cv2
+import os
 import numpy as np
 import tensorflow as tf
-import random
-import os
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.metrics import confusion_matrix, classification_report
+
 os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0'
-os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3'
+os.environ['TF_CPP_MIN_LOG_LEVEL']  = '3'
 
-IMG_SIZE = 96
+IMG_SIZE   = 96
+BATCH_SIZE = 16
+TEST_DIR   = r"C:\Users\Sarvodaya\Desktop\face_dataset\real_vs_fake\real-vs-fake\test"
 
+# ── Load test dataset ─────────────────────────────────────────────
+test_ds = tf.keras.preprocessing.image_dataset_from_directory(
+    TEST_DIR, image_size=(IMG_SIZE, IMG_SIZE),
+    batch_size=BATCH_SIZE, shuffle=False)
+
+class_names = test_ds.class_names
+print("Classes:", class_names)
+
+def preprocess(x, y):
+    return tf.cast(x, tf.float32) / 255.0, y
+
+test_ds = test_ds.map(preprocess).prefetch(tf.data.AUTOTUNE)
+
+# ── Load TFLite model ─────────────────────────────────────────────
 interpreter = tf.lite.Interpreter(model_path="model.tflite")
 interpreter.allocate_tensors()
-
 input_details  = interpreter.get_input_details()
 output_details = interpreter.get_output_details()
 
-test_dir_real = r"C:\Users\Sarvodaya\Desktop\face_dataset\real_vs_fake\real-vs-fake\test\real"
-test_dir_fake = r"C:\Users\Sarvodaya\Desktop\face_dataset\real_vs_fake\real-vs-fake\test\fake"
+# ── Run inference on all 20,000 test images ───────────────────────
+y_true, y_pred = [], []
+batch_num = 0
+for images, labels in test_ds:
+    batch_num += 1
+    if batch_num % 50 == 0:
+        print(f"  Processing batch {batch_num}...")
+    for i in range(len(images)):
+        img = np.expand_dims(images[i].numpy(), axis=0)
+        interpreter.set_tensor(input_details[0]['index'], img)
+        interpreter.invoke()
+        pred = interpreter.get_tensor(output_details[0]['index'])[0][0]
+        y_true.append(labels[i].numpy())
+        y_pred.append(1 if pred > 0.5 else 0)
 
-real_images = [(os.path.join(test_dir_real, f), "REAL")
-               for f in random.sample(os.listdir(test_dir_real), 5)]
-fake_images = [(os.path.join(test_dir_fake, f), "AI")
-               for f in random.sample(os.listdir(test_dir_fake), 5)]
-
-test_images = real_images + fake_images
-random.shuffle(test_images)
-
-print(f"{'Image':<30} {'Expected':<12} {'Predicted':<15} {'Confidence':<10} {'Pass?'}")
-print("-" * 75)
-
-correct = 0
-
-for path, expected in test_images:
-    img = cv2.imread(path)
-
-    if img is None:
-        print(f"{os.path.basename(path):<30} {'ERROR: Image not found'}")
-        continue
-
-    img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)      # ← fix: BGR → RGB to match training
-    img = cv2.resize(img, (IMG_SIZE, IMG_SIZE))
-    img = img.astype(np.float32) / 255.0
-    img = np.expand_dims(img, axis=0)
-
-    interpreter.set_tensor(input_details[0]['index'], img)
-    interpreter.invoke()
-
-    pred = interpreter.get_tensor(output_details[0]['index'])[0][0]
-
-    if pred > 0.5:
-        label      = "REAL"
-        confidence = pred
-    else:
-        label      = "AI"
-        confidence = 1 - pred
-
-    passed = "✅" if label == expected else "❌"
-    if label == expected:
-        correct += 1
-
-    print(f"{os.path.basename(path):<30} {expected:<12} {label:<15} {confidence:.2f}       {passed}")
-
-print("-" * 75)
-print(f"Result: {correct}/{len(test_images)} correct")
-
-import seaborn as sns
-import matplotlib.pyplot as plt
-from sklearn.metrics import confusion_matrix
-
+# ── Print results ─────────────────────────────────────────────────
 cm = confusion_matrix(y_true, y_pred)
+print("\n=== TEST SET RESULTS ===")
+print(cm)
+print(classification_report(y_true, y_pred, target_names=class_names))
+
+# ── Confusion matrix heatmap ──────────────────────────────────────
 plt.figure(figsize=(6, 5))
 sns.heatmap(cm, annot=True, fmt='d', cmap='Blues',
-            xticklabels=['Real', 'AI Generated'],
-            yticklabels=['Real', 'AI Generated'],
-            annot_kws={'size': 14})
-plt.ylabel('Actual', fontsize=12)
-plt.xlabel('Predicted', fontsize=12)
-plt.title('Confusion Matrix — Test Set (20,000 images)', fontsize=13)
+            xticklabels=class_names,
+            yticklabels=class_names,
+            annot_kws={'size': 13})
+plt.ylabel('Actual', fontsize=11)
+plt.xlabel('Predicted', fontsize=11)
+plt.title('Confusion matrix — test set (20,000 images)', fontsize=12)
 plt.tight_layout()
-plt.savefig('confusion_matrix_heatmap.png', dpi=150, bbox_inches='tight')
-
-if correct == len(test_images):
-    print("\nModel looks good. Proceed with demo.")
-elif correct >= len(test_images) * 0.75:
-    print("\nModel is okay but not great. Usable for demo with caveats.")
-else:
-    print("\nModel is broken. Likely defaulting to one label. Needs retraining.")
+plt.savefig('confusion_matrix_test.png', dpi=150, bbox_inches='tight')
+plt.show()
+print("Saved: confusion_matrix_test.png")
